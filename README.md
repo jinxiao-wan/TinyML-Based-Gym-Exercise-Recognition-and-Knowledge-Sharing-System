@@ -1,33 +1,33 @@
 # Wearable Exercise Recognition
 
-EITP40 Machine Learning for Internet of Things project. We use two wrist-worn
-Arduino Nano 33 BLE Sense boards to study whether a shared model can recognize
-four strength-training exercises when each board trains locally on two.
+EITP40 Machine Learning for Internet of Things. Record wrist IMU data wirelessly
+from an Arduino Nano 33 BLE Sense and train a 1D CNN to classify bench press,
+overhead press, bicep curls, and lateral raises.
 
-The USB data collection sketch and Python recorder are included. The classifier,
-on-device training, and BLE weight exchange are project milestones described
-below.
+1. [Set up the Arduino and BLE collector](exercises/01-setup.md)
+2. [Record labeled exercise data](exercises/02-collect-data.md)
+3. [Train, evaluate, and predict from a CSV](exercises/03-train-and-predict.md)
 
-## Exercises
+## Quick start on Windows
 
-1. [Set up the board and Python environment](exercises/01-setup.md)
-2. [Record and save labeled IMU data](exercises/02-collect-data.md)
-3. [Choose exercises and evaluate the shared model](exercises/03-model-plan.md)
-
-## Quick start
-
-Upload [IMU_Capture.ino](sketches/IMU_Capture/IMU_Capture.ino) with the correct
-board revision selected in the sketch. Close Arduino Serial Monitor. On Windows:
+Upload [IMU_Capture.ino](sketches/IMU_Capture/IMU_Capture.ino) once with Arduino
+IDE. Power the board, enable Bluetooth on Windows, and run these commands
+from the repository folder in PowerShell.
 
 ```powershell
 py -m pip install -r requirements.txt
-py collect_data.py --list-ports
-py collect_data.py --port COM5 --label lateral_raise --samples 1000 --output-dir recordings
+py collect_data.py --list-devices
+py collect_data.py --device GymIMU-A --label bicep_curl_p01_s01 --samples 1000
 ```
 
-Replace COM5 with your port. Press Enter at the recorder prompt and perform
-the exercise. When sampling stops, the recorder automatically saves a new
-timestamped CSV and prints its path.
+Press Enter to connect. Start moving after the three-second countdown.
+The collector saves a timestamped CSV in `recordings/`. Then use the
+[training notebook](notebooks/exercise_recognition.ipynb) to train the model,
+classify new CSVs, and export a TensorFlow Lite model and C header.
+
+On-device inference, local training, and board-to-board weight sharing are
+planned next steps. The collection and training workflow runs on the PC.
+See the [two-board experiment plan](exercises/03-model-plan.md).
 
 The repository layout follows Arduino's
 [GestureToEmoji tutorial](https://github.com/arduino/ArduinoTensorFlowLiteTutorials/tree/master/GestureToEmoji).

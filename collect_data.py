@@ -1,20 +1,23 @@
-"""Interactive USB-serial recorder for the IMU_Capture Arduino sketch."""
+"""Interactive Bluetooth LE recorder for the IMU_Capture Arduino sketch."""
 
 import argparse
+import asyncio
 import csv
 from datetime import datetime
-import math
 from pathlib import Path
 import re
 import tempfile
-import time
+import struct
 
-import serial
-from serial.tools import list_ports
+from bleak import BleakClient, BleakScanner
+from bleak.exc import BleakError
 
 
 HEADER = ("aX", "aY", "aZ", "gX", "gY", "gZ")
-BAUD_RATE = 115200
+SERVICE_UUID = "dc270001-f567-4aaa-ac21-c53391aa7800"
+CONTROL_UUID = "dc270002-f567-4aaa-ac21-c53391aa7800"
+SAMPLES_UUID = "dc270003-f567-4aaa-ac21-c53391aa7800"
+PACKET = struct.Struct("<I6h")
 SILENCE_TIMEOUT = 5
 
 
@@ -25,45 +28,67 @@ def positive_int(text):
     return value
 
 
-def acknowledge(board, command, expected):
-    board.write(command)
-    deadline = time.monotonic() + SILENCE_TIMEOUT
-    while time.monotonic() < deadline:
-        message = board.readline().strip()
-        if message == expected:
+async def discover():
+    return await BleakScanner.discover(
+        timeout=4, return_adv=True, service_uuids=[SERVICE_UUID]
+    )
+
+
+async def capture(device_name, rows, limit):
+    devices = await discover()
+    matches = [
+        device for device, advertisement in devices.values()
+        if device.address.lower() == device_name.lower()
+        or advertisement.local_name == device_name
+    ]
+    if len(matches) != 1:
+        raise RuntimeError(
+            f"Found {len(matches)} boards matching {device_name}. "
+            "Use --list-devices and select one address or give each board a unique name."
+        )
+
+    ready = asyncio.Event()
+    next_sequence = 0
+    missing = 0
+
+    def receive(_characteristic, data):
+        nonlocal next_sequence, missing
+        if len(data) != PACKET.size or len(rows) >= limit:
             return
-        if message.startswith(b"ERROR:"):
-            raise RuntimeError(message.decode("ascii", errors="replace"))
-    raise RuntimeError(f"No {expected.decode()} reply. Check the port and sketch.")
+        sequence, *axes = PACKET.unpack(data)
+        gap = (sequence - next_sequence) % (1 << 32)
+        if gap >= 1 << 31:
+            return  # Ignore stale or duplicate notifications.
+        missing += gap
+        next_sequence = (sequence + 1) % (1 << 32)
+        rows.append([axis / scale for axis, scale in zip(axes, (1000,) * 3 + (10,) * 3)])
+        if len(rows) % 100 == 0 or len(rows) == limit:
+            print(f"\r{len(rows)}/{limit} samples", end="", flush=True)
+        ready.set()
 
+    def disconnected(_client):
+        ready.set()
 
-def capture(board, rows, limit):
     try:
-        acknowledge(board, b"X", b"STOPPED")
-        acknowledge(board, b"S", b"STARTED")
-        deadline = time.monotonic() + SILENCE_TIMEOUT
-        while len(rows) < limit:
-            raw = board.readline()
-            try:
-                fields = raw.decode("ascii").strip().split(",")
-                valid = len(fields) == len(HEADER) and all(
-                    math.isfinite(float(value)) for value in fields
-                )
-            except (UnicodeDecodeError, ValueError):
-                valid = False
-            if valid and raw.endswith(b"\n"):
-                rows.append(fields)
-                deadline = time.monotonic() + SILENCE_TIMEOUT
-                if len(rows) % 100 == 0 or len(rows) == limit:
-                    print(f"\r{len(rows)}/{limit} samples", end="", flush=True)
-            if time.monotonic() >= deadline:
-                raise RuntimeError("No valid IMU samples received for five seconds.")
+        async with BleakClient(matches[0], disconnected_callback=disconnected) as board:
+            await board.start_notify(SAMPLES_UUID, receive)
+            print("Connected. Starting in 3 seconds…", flush=True)
+            await asyncio.sleep(3)
+            print("Recording now.", flush=True)
+            await board.write_gatt_char(CONTROL_UUID, b"S", response=True)
+            while len(rows) < limit:
+                if not board.is_connected:
+                    raise RuntimeError("Bluetooth disconnected during the recording.")
+                try:
+                    await asyncio.wait_for(ready.wait(), timeout=SILENCE_TIMEOUT)
+                except asyncio.TimeoutError:
+                    raise RuntimeError("No valid IMU samples received for five seconds.") from None
+                ready.clear()
+            await board.write_gatt_char(CONTROL_UUID, b"X", response=True)
     finally:
-        try:
-            board.write(b"X")
-        except serial.SerialException as error:
-            print(f"\nCould not stop the Arduino stream: {error}")
         print()
+        if missing:
+            print(f"Detected {missing} missing BLE samples. Retake before using this file for training.")
 
 
 def save(rows, directory, label):
@@ -77,7 +102,7 @@ def save(rows, directory, label):
     return path
 
 
-def session(board, args):
+def session(args):
     limit = args.samples
     label = args.label
     while True:
@@ -111,10 +136,10 @@ def session(board, args):
             rows = []
             print(f"Recording {label}: {limit} samples. Ctrl+C stops the run.")
             try:
-                capture(board, rows, limit)
+                asyncio.run(capture(args.device, rows, limit))
             except KeyboardInterrupt:
                 print("Recording stopped early.")
-            except (RuntimeError, serial.SerialException) as error:
+            except (RuntimeError, BleakError, OSError) as error:
                 print(error)
             if rows:
                 try:
@@ -131,28 +156,25 @@ def session(board, args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--list-ports", action="store_true")
-    parser.add_argument("--port", help="COM5 on Windows or /dev/ttyACM0 on Linux")
+    parser.add_argument("--list-devices", action="store_true")
+    parser.add_argument("--device", default="GymIMU-A", help="BLE name or address from --list-devices")
     parser.add_argument("--samples", type=positive_int, default=1000)
     parser.add_argument("--label", default="exercise")
     parser.add_argument("--output-dir", type=Path, default=Path("recordings"))
     args = parser.parse_args()
-    if args.list_ports:
-        for port in list_ports.comports():
-            print(f"{port.device}\t{port.description}")
-        return
-    if not args.port:
-        parser.error("--port is required to record. Use --list-ports to find it.")
     if not re.fullmatch(r"[A-Za-z0-9_-]+", args.label):
         parser.error("--label accepts letters, numbers, underscores, and hyphens.")
     try:
-        with serial.Serial(args.port, BAUD_RATE, timeout=0.25, write_timeout=2) as board:
-            time.sleep(1)
-            session(board, args)
-    except serial.SerialException as error:
-        parser.exit(1, f"Serial connection failed: {error}\n")
-    except OSError as error:
-        parser.exit(1, f"Could not save recording: {error}\n")
+        if args.list_devices:
+            devices = asyncio.run(discover())
+            for device, advertisement in devices.values():
+                print(f"{device.address}\t{advertisement.local_name or '(unnamed)'}")
+            if not devices:
+                print("No GymIMU boards found. Check Bluetooth and board power.")
+        else:
+            session(args)
+    except (BleakError, OSError) as error:
+        parser.exit(1, f"{error}\n")
 
 
 if __name__ == "__main__":

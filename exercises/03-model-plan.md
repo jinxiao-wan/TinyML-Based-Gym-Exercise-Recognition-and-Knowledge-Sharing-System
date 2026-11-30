@@ -1,6 +1,6 @@
 # 3. Plan the model and evaluation
 
-Pilot bench press, lateral raise, front raise, and overhead press. Compare the
+Pilot bench press, overhead press, bicep curls, and lateral raises. Compare the
 three acceleration and three angular-velocity channels across repetitions.
 Replace any movement whose wrist signal is consistently difficult to distinguish.
 

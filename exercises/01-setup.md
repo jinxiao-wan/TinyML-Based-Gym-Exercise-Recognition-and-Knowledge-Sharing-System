@@ -1,13 +1,17 @@
-# 1. Set up the hardware and software
+# 1. Set up the board and BLE collector
 
-1. Connect an Arduino Nano 33 BLE Sense by USB using a data cable.
-2. In Arduino IDE, install Arduino Mbed OS Nano Boards and select your board
-   and port. Install Arduino_BMI270_BMM150 for Rev2 or Arduino_LSM9DS1 for the
-   original model.
-3. Open sketches/IMU_Capture/IMU_Capture.ino. Set NANO_SENSE_REV2 to 1 for Rev2
-   or 0 for the original board, then upload.
-4. Install Python 3 and run `python -m pip install -r requirements.txt` from
-   the repository root. On Windows, you can use `py` in place of `python`.
-5. Close Arduino Serial Monitor and run `python collect_data.py --list-ports`.
-   If the port is unclear, compare the list before and after connecting the
-   board. Connect one board at a time during collection.
+1. Install Arduino Mbed OS Nano Boards in Arduino IDE. Install ArduinoBLE
+   and the IMU library for your board. Use Arduino_BMI270_BMM150 for Rev2 or
+   Arduino_LSM9DS1 for the original Nano 33 BLE Sense.
+2. Open [IMU_Capture.ino](../sketches/IMU_Capture/IMU_Capture.ino). Set
+   `NANO_SENSE_REV2` to 1 for Rev2 or 0 for the original board. For two boards,
+   upload with a different `deviceName` on each, e.g. `GymIMU-A` and `GymIMU-B`.
+3. Connect by USB to upload the sketch. For wireless recording, keep the board
+   powered with a suitable portable supply, such as a USB power bank.
+4. Enable Bluetooth on Windows. In PowerShell, run
+   `py -m pip install -r requirements.txt` from the repository root.
+5. Run `py collect_data.py --list-devices`. Choose the advertised name or
+   address. Python handles the BLE connection when a take starts.
+
+If the board is missing, verify board power, the uploaded sketch, and the
+selected IMU library. The onboard LED lights continuously if initialization fails.
