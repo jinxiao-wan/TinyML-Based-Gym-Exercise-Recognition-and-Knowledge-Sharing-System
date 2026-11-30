@@ -6,13 +6,12 @@ your current directory. Pass --output-dir to choose another folder.
 
 | Command | Behavior |
 | --- | --- |
-| start | Start a new recording and stop automatically at the sample limit. |
-| restart | Discard the current buffer after confirmation if unsaved, then start again. |
-| reset | Clear the current buffer. This does not reboot the board. |
+| Enter on a blank prompt | Start recording. The recorder saves automatically at the sample limit. |
+| restart | Start a fresh take with the current settings. Earlier CSVs are kept. |
+| reset | Restore the starting sample limit and label from the command line. |
 | limit 500 | Set the next run to 500 valid samples. |
-| label front_raise | Set the filename prefix for the next run. |
-| Ctrl+C during recording | Stop early and keep the valid samples already collected. |
-| save | Write the current buffer to a new CSV. |
+| label front_raise_p01_s01 | Set the next filename prefix to front raise, participant 01, session 01. |
+| Ctrl+C during recording | Stop early and automatically save any valid samples already collected. |
 | quit | Close the serial connection. |
 
 Each CSV has the header `aX,aY,aZ,gX,gY,gZ`. Acceleration is in g and angular
@@ -28,8 +27,10 @@ personal recordings out of Git unless the contributors agree to share them.
 Choose a sample limit that covers several repetitions. The program counts
 valid rows, so the exact duration depends on how quickly the board streams
 samples. Use a label such as `lateral_raise_p03_s02` to keep participant
-and session identifiers with each file. If USB disconnects mid-run, save
-the buffered samples before quitting and reconnecting.
+and session identifiers with each file. The label is an optional filename prefix. It does not add a CSV column.
+If USB disconnects mid-run, the recorder automatically saves any valid samples
+it has received. If the output folder cannot be written, the recorder tries a
+temporary folder and prints the actual save path.
 
 The recorder expects the supplied sketch's start and stop replies at 115200 baud.
 If it reports a missing reply, check that you uploaded this sketch, selected

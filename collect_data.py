@@ -6,6 +6,7 @@ from datetime import datetime
 import math
 from pathlib import Path
 import re
+import tempfile
 import time
 
 import serial
@@ -77,26 +78,19 @@ def save(rows, directory, label):
 
 
 def session(board, args):
-    rows = []
-    saved = True
     limit = args.samples
     label = args.label
     while True:
         try:
             command = input(
-                "\n[start, restart, reset, limit N, label NAME, save, quit] > "
+                "\n[Enter to record, restart, reset, limit N, label NAME, quit] > "
             ).strip().split(maxsplit=1)
-        except EOFError:
-            if not saved:
-                path = save(rows, args.output_dir, label)
-                print(f"\nSaved {len(rows)} samples to {path.resolve()} before exiting.")
-            return
-        except KeyboardInterrupt:
+        except (EOFError, KeyboardInterrupt):
             print()
-            command = ["quit"]
-        if not command:
-            continue
-        action = command[0].lower()
+            return
+        action = command[0].lower() if command else ""
+        if action == "quit":
+            return
         if action == "limit" and len(command) == 2:
             try:
                 limit = positive_int(command[1])
@@ -104,48 +98,33 @@ def session(board, args):
             except (ValueError, argparse.ArgumentTypeError):
                 print("Enter a positive sample count.")
         elif action == "label" and len(command) == 2:
-            if not saved:
-                print("Save or reset this recording before changing its label.")
-            elif re.fullmatch(r"[A-Za-z0-9_-]+", command[1]):
+            if re.fullmatch(r"[A-Za-z0-9_-]+", command[1]):
                 label = command[1]
+                print(f"Recording label: {label}")
             else:
                 print("Use letters, numbers, underscores, or hyphens.")
-        elif action in {"start", "restart", "reset", "quit"}:
-            if not saved and rows:
-                if action == "start":
-                    print("Save the current recording or use restart to replace it.")
-                    continue
-                try:
-                    confirmed = input("Discard unsaved samples? [y/N] ").lower() == "y"
-                except (EOFError, KeyboardInterrupt):
-                    return
-                if not confirmed:
-                    continue
-            if action == "quit":
-                return
-            rows.clear()
-            saved = True
-            if action != "reset":
-                print(f"Recording {label}: {limit} samples. Ctrl+C stops the run.")
-                try:
-                    capture(board, rows, limit)
-                except KeyboardInterrupt:
-                    print("Recording stopped.")
-                except (RuntimeError, serial.SerialException) as error:
-                    print(error)
-                saved = not rows
-                print(f"{len(rows)} samples buffered. Type save to write the CSV.")
-        elif action == "save":
-            if not rows or saved:
-                print("No unsaved recording.")
-                continue
+        elif action == "reset":
+            limit = args.samples
+            label = args.label
+            print(f"Recording settings reset to {limit} samples and label {label}.")
+        elif action in {"", "restart"}:
+            rows = []
+            print(f"Recording {label}: {limit} samples. Ctrl+C stops the run.")
             try:
-                path = save(rows, args.output_dir, label)
-            except OSError as error:
-                print(f"Could not save: {error}")
-            else:
-                saved = True
+                capture(board, rows, limit)
+            except KeyboardInterrupt:
+                print("Recording stopped early.")
+            except (RuntimeError, serial.SerialException) as error:
+                print(error)
+            if rows:
+                try:
+                    path = save(rows, args.output_dir, label)
+                except OSError as error:
+                    print(f"Could not save to {args.output_dir}: {error}")
+                    path = save(rows, Path(tempfile.mkdtemp(prefix="imu-recording-")), label)
                 print(f"Saved {len(rows)} samples to {path.resolve()}")
+            else:
+                print("No samples collected.")
         else:
             print("Unknown command.")
 

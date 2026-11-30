@@ -25,8 +25,9 @@ py collect_data.py --list-ports
 py collect_data.py --port COM5 --label lateral_raise --samples 1000 --output-dir recordings
 ```
 
-Replace COM5 with your port. Type `start`, perform the exercise, and type
-`save` when sampling stops. Each recording gets its own timestamped CSV.
+Replace COM5 with your port. Press Enter at the recorder prompt and perform
+the exercise. When sampling stops, the recorder automatically saves a new
+timestamped CSV and prints its path.
 
 The repository layout follows Arduino's
 [GestureToEmoji tutorial](https://github.com/arduino/ArduinoTensorFlowLiteTutorials/tree/master/GestureToEmoji).
