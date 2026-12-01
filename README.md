@@ -40,10 +40,10 @@ Wait for `BLE successfully connected`. This check creates no CSV. If it fails, r
 ## 4. Record the exercises
 
 ```powershell
-py collect_data.py --device GymIMU-A --samples 500 --label bench_press_p01_s01
+py collect_data.py --device GymIMU-A --duration 60 --label bench_press_p01_s01
 ```
 
-Press **Enter** and start exercising when you see `Recording now.` Each take saves automatically to `recordings/`. Keep the board on the same wrist and in the same position.
+Press **Enter** and start exercising when you see `Recording now.` Each take stops after one minute and saves automatically to `recordings/`. Keep the board on the same wrist and in the same position.
 
 To switch exercises, type `label` followed by the new name, such as `label bicep_curl_p01_s01`. Then press **Enter** at the blank prompt to start the next take.
 
@@ -56,7 +56,7 @@ To switch exercises, type `label` followed by the new name, such as `label bicep
 
 ## 5. Train and predict
 
-1. Record **500 samples per exercise**, one CSV each.
+1. Record **one minute per exercise**, one CSV each.
 2. Create `recordings/manifest.csv` with these four rows. Replace the example filenames with yours.
 
    ```csv
@@ -67,7 +67,7 @@ To switch exercises, type `label` followed by the new name, such as `label bicep
    lateral_raise.csv,lateral_raise
    ```
 
-   The notebook splits each CSV in order into **250 train, 125 validation, and 125 test rows** before making windows.
+   The notebook splits each CSV in order into **50% training, 25% validation, and 25% test** before making windows.
 
 3. Open Jupyter from the project folder.
 
