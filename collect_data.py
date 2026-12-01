@@ -34,7 +34,7 @@ async def discover():
     )
 
 
-async def capture(device_name, rows, limit):
+async def find_board(device_name):
     devices = await discover()
     matches = [
         device for device, advertisement in devices.values()
@@ -47,6 +47,17 @@ async def capture(device_name, rows, limit):
             "Use --list-devices and select one address or give each board a unique name."
         )
 
+    return matches[0]
+
+
+async def check_connection(device_name):
+    device = await find_board(device_name)
+    async with BleakClient(device) as board:
+        return board.is_connected and board.services.get_service(SERVICE_UUID) is not None
+
+
+async def capture(device_name, rows, limit):
+    device = await find_board(device_name)
     ready = asyncio.Event()
     next_sequence = 0
     missing = 0
@@ -70,7 +81,7 @@ async def capture(device_name, rows, limit):
         ready.set()
 
     try:
-        async with BleakClient(matches[0], disconnected_callback=disconnected) as board:
+        async with BleakClient(device, disconnected_callback=disconnected) as board:
             await board.start_notify(SAMPLES_UUID, receive)
             print("Connected. Starting in 3 seconds…", flush=True)
             await asyncio.sleep(3)
@@ -156,12 +167,22 @@ def session(args):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--list-devices", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--list-devices", action="store_true")
+    mode.add_argument("--check-ble", action="store_true", help="Check the BLE connection without recording")
     parser.add_argument("--device", default="GymIMU-A", help="BLE name or address from --list-devices")
     parser.add_argument("--samples", type=positive_int, default=1000)
     parser.add_argument("--label", default="exercise")
     parser.add_argument("--output-dir", type=Path, default=Path("recordings"))
     args = parser.parse_args()
+    if args.check_ble:
+        try:
+            connected = asyncio.run(asyncio.wait_for(check_connection(args.device), timeout=15))
+        except (BleakError, OSError, RuntimeError, asyncio.TimeoutError):
+            connected = False
+        print("BLE successfully connected" if connected else "BLE connection failed")
+        raise SystemExit(0 if connected else 1)
+
     if not re.fullmatch(r"[A-Za-z0-9_-]+", args.label):
         parser.error("--label accepts letters, numbers, underscores, and hyphens.")
     try:

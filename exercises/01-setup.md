@@ -13,5 +13,9 @@
 5. Run `py collect_data.py --list-devices`. Choose the advertised name or
    address. Python handles the BLE connection when a take starts.
 
+To check the connection without collecting samples, run
+`py collect_data.py --device GymIMU-A --check-ble`. It connects, verifies
+the capture service, disconnects, and prints a single success or failure line.
+
 If the board is missing, verify board power, the uploaded sketch, and the
 selected IMU library. The onboard LED lights continuously if initialization fails.
