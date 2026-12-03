@@ -54,35 +54,10 @@ To switch exercises, type `label` followed by the new name, such as `label bicep
 | Bicep curls | `bicep_curl` |
 | Lateral raises | `lateral_raise` |
 
-## 5. Train and predict
-
-1. Record **one minute per exercise**, one CSV each.
-2. Create `recordings/manifest.csv` with these four rows. Replace the example filenames with yours.
-
-   ```csv
-   file,label
-   bench_press.csv,bench_press
-   overhead_press.csv,overhead_press
-   bicep_curl.csv,bicep_curl
-   lateral_raise.csv,lateral_raise
-   ```
-
-   The notebook splits each CSV in order into **50% training, 25% validation, and 25% test** before making windows.
-
-3. Open Jupyter from the project folder.
-
-   ```powershell
-   py -m pip install notebook
-   py -m notebook
-   ```
-
-4. Open [exercise_recognition.ipynb](notebooks/exercise_recognition.ipynb). Run the install cell and sections **1–4** to train and evaluate.
-5. In section **5**, set `PREDICT_CSV = DATA_DIR / "your_new_recording.csv"` and run the cell. The model uses **119 rows per prediction**. Run section **6** to export the model to `model_output/`.
-
-## 6. Check one training update on the Arduino
+## 5. Check one training update on the Arduino
 
 1. Upload [OnDeviceLearningCheck.ino](sketches/OnDeviceLearningCheck/OnDeviceLearningCheck.ino). Close Arduino Serial Monitor.
-2. In [send_window.py](send_window.py), set `PORT`, `CSV_FILE`, and `LABEL` for one existing recording. Set `START_ROW` if you want to skip the pause at the start.
+2. In [send_window.py](send_window.py), set `PORT` and `CSV_FILE` for one existing recording. Use `LABEL = 0` for bench press, `1` for overhead press, `2` for bicep curls, or `3` for lateral raises. Set `START_ROW` to skip any pause at the start.
 3. In PowerShell, run:
 
    ```powershell
@@ -90,8 +65,10 @@ To switch exercises, type `label` followed by the new name, such as `label bicep
    py send_window.py
    ```
 
-The board prints 12 features and the four class probabilities before and after one update. The probability for the supplied label should increase. Re-upload the capture sketch when you want to collect more data over BLE.
+Python sends 119 labeled IMU rows over USB. The Arduino calculates the features and updates its weights. The board prints 12 features and the four class probabilities before and after one update. The probability for the supplied label should increase. Re-upload the capture sketch when you want to collect more data over BLE.
 
-[Board setup](exercises/01-setup.md) · [Recording guide](exercises/02-collect-data.md) · [Training guide](exercises/03-train-and-predict.md) · [Two-board plan](exercises/03-model-plan.md)
+[Board setup](exercises/01-setup.md) · [Recording guide](exercises/02-collect-data.md) · [Two-board plan](exercises/03-model-plan.md)
+
+The [PC training notebook](notebooks/exercise_recognition.ipynb) is an optional baseline. The current Arduino sketch checks a single training update.
 
 Inspired by Arduino’s [GestureToEmoji tutorial](https://github.com/arduino/ArduinoTensorFlowLiteTutorials/tree/master/GestureToEmoji).
