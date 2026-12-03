@@ -54,7 +54,7 @@ To switch exercises, type `label` followed by the new name, such as `label bicep
 | Bicep curls | `bicep_curl` |
 | Lateral raises | `lateral_raise` |
 
-## 5. Check one training update on the Arduino
+## 5. Observe repeated training updates on the Arduino
 
 1. Upload [OnDeviceLearningCheck.ino](sketches/OnDeviceLearningCheck/OnDeviceLearningCheck.ino). Close Arduino Serial Monitor.
 2. In [send_window.py](send_window.py), set `PORT` and `CSV_FILE` for one existing recording. Use `LABEL = 0` for bench press, `1` for overhead press, `2` for bicep curls, or `3` for lateral raises. Set `START_ROW` to skip any pause at the start.
@@ -65,10 +65,10 @@ To switch exercises, type `label` followed by the new name, such as `label bicep
    py send_window.py
    ```
 
-Python sends 119 labeled IMU rows over USB. The Arduino calculates the features and updates its weights. The board prints 12 features and the four class probabilities before and after one update. The probability for the supplied label should increase. Re-upload the capture sketch when you want to collect more data over BLE.
+Python sends 119 labeled IMU rows over USB. The Arduino calculates the features and updates its weights. The script defaults to five updates on the same 119 rows. Change `UPDATES` to run more steps, or set `ROW_STEP = 119` for consecutive windows. Each update prints the four probabilities before and after, then the four biases and all 48 weights. `Weights 0` through `Weights 3` follow the label order above. Each row has six mean weights followed by six standard-deviation weights, in IMU axis order. Reset the board to start from zero weights. Re-upload the capture sketch when you want to collect more data over BLE.
 
 [Board setup](exercises/01-setup.md) · [Recording guide](exercises/02-collect-data.md) · [Two-board plan](exercises/03-model-plan.md)
 
-The [PC training notebook](notebooks/exercise_recognition.ipynb) is an optional baseline. The current Arduino sketch checks a single training update.
+The [PC training notebook](notebooks/exercise_recognition.ipynb) is an optional baseline. The current Arduino sketch shows repeated updates. Use separate recordings to evaluate recognition.
 
 Inspired by Arduino’s [GestureToEmoji tutorial](https://github.com/arduino/ArduinoTensorFlowLiteTutorials/tree/master/GestureToEmoji).
