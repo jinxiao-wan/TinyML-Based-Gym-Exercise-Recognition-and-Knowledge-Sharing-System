@@ -60,6 +60,15 @@ def expect_reply(board, expected):
         raise RuntimeError(f"Expected {expected!r}, but the Arduino sent {reply!r}.")
 
 
+def send_rows(board, command, rows):
+    board.write(f"{command}\n".encode("ascii"))
+    expect_reply(board, "READY")
+    for values in rows:
+        line = ",".join(str(value) for value in values)
+        board.write(f"{line}\n".encode("ascii"))
+        expect_reply(board, "OK")
+
+
 def main():
     if LABEL not in range(4):
         raise ValueError("LABEL must be 0, 1, 2, or 3.")
@@ -76,13 +85,7 @@ def main():
         board.reset_input_buffer()
         for index, rows in enumerate(windows):
             print(f"\nWindow starting at data row {START_ROW + index * ROW_STEP + 1}")
-            board.write(f"{LABEL}\n".encode("ascii"))
-            expect_reply(board, "READY")
-
-            for values in rows:
-                line = ",".join(str(value) for value in values)
-                board.write(f"{line}\n".encode("ascii"))
-                expect_reply(board, "OK")
+            send_rows(board, str(LABEL), rows)
 
             fields = ["Features", "Before", "After", "Update", "Biases"]
             fields.extend(f"Weights {k}" for k in range(4))
