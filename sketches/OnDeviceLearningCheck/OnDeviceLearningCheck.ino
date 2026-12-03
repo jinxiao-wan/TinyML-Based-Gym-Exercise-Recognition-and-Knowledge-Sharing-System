@@ -11,6 +11,7 @@ constexpr float LEARNING_RATE = 0.1f;
 // Order: bench press, overhead press, bicep curl, lateral raise.
 float weights[CLASSES][FEATURES] = {};
 float biases[CLASSES] = {};
+unsigned long updateCount = 0;
 
 void predict(const float features[], float probabilities[]) {
   for (int k = 0; k < CLASSES; ++k) {
@@ -39,7 +40,7 @@ void printValues(const char *title, const float values[], int count) {
   Serial.print(title);
   for (int i = 0; i < count; ++i) {
     Serial.print(i == 0 ? " " : ", ");
-    Serial.print(values[i], 4);
+    Serial.print(values[i], 6);
   }
   Serial.println();
 }
@@ -110,4 +111,12 @@ void loop() {
 
   predict(features, probabilities);
   printValues("After", probabilities, CLASSES);
+  Serial.print("Update ");
+  Serial.println(++updateCount);
+  printValues("Biases", biases, CLASSES);
+  for (int k = 0; k < CLASSES; ++k) {
+    Serial.print("Weights ");
+    Serial.print(k);
+    printValues("", weights[k], FEATURES);
+  }
 }
