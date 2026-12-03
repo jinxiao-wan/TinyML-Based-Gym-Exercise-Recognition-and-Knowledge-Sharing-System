@@ -79,6 +79,19 @@ To switch exercises, type `label` followed by the new name, such as `label bicep
 4. Open [exercise_recognition.ipynb](notebooks/exercise_recognition.ipynb). Run the install cell and sections **1–4** to train and evaluate.
 5. In section **5**, set `PREDICT_CSV = DATA_DIR / "your_new_recording.csv"` and run the cell. The model uses **119 rows per prediction**. Run section **6** to export the model to `model_output/`.
 
+## 6. Check one training update on the Arduino
+
+1. Upload [OnDeviceLearningCheck.ino](sketches/OnDeviceLearningCheck/OnDeviceLearningCheck.ino). Close Arduino Serial Monitor.
+2. In [send_window.py](send_window.py), set `PORT`, `CSV_FILE`, and `LABEL` for one existing recording. Set `START_ROW` if you want to skip the pause at the start.
+3. In PowerShell, run:
+
+   ```powershell
+   py -m pip install pyserial
+   py send_window.py
+   ```
+
+The board prints 12 features and the four class probabilities before and after one update. The probability for the supplied label should increase. Re-upload the capture sketch when you want to collect more data over BLE.
+
 [Board setup](exercises/01-setup.md) · [Recording guide](exercises/02-collect-data.md) · [Training guide](exercises/03-train-and-predict.md) · [Two-board plan](exercises/03-model-plan.md)
 
 Inspired by Arduino’s [GestureToEmoji tutorial](https://github.com/arduino/ArduinoTensorFlowLiteTutorials/tree/master/GestureToEmoji).
