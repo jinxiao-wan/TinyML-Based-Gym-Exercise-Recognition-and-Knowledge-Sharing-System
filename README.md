@@ -67,8 +67,32 @@ To switch exercises, type `label` followed by the new name, such as `label bicep
 
 Python sends 119 labeled IMU rows over USB. The Arduino calculates the features and updates its weights. The script defaults to five updates on the same 119 rows. Change `UPDATES` to run more steps, or set `ROW_STEP = 119` for consecutive windows. Each update prints the four probabilities before and after, then the four biases and all 48 weights. `Weights 0` through `Weights 3` follow the label order above. Each row has six mean weights followed by six standard-deviation weights, in IMU axis order. Reset the board to start from zero weights. Re-upload the capture sketch when you want to collect more data over BLE.
 
+## 6. Train and test the full dataset on one Arduino
+
+Upload the latest learning sketch from step 5 and close Serial Monitor.
+Extract the 16 CSVs directly into `recordings/`. Keep names like
+`jinxiao BC.csv`. The codes are BP (bench press), SP (shoulder/overhead
+press), BC (bicep curl), and LR (lateral raise).
+
+```powershell
+py -m pip install pyserial
+py train_on_device.py --port COM5 --epochs 5
+```
+
+Replace `COM5` with your Arduino port. The script starts from zero weights.
+It shuffles 119-row training windows and sends them over USB. The Arduino
+calculates the features and makes one SGD update per training window.
+
+The default split uses Jinxiao and Yingnan for training, Yini for validation,
+and Mohsin for testing. The board predicts without updating during
+validation and testing. Run `--epochs 1` for a quick first pass. The test
+uses the model from the final epoch.
+
+Look in `model_output/arduino_*/` for the training log, validation and test
+predictions, epoch weight snapshots, and `metrics.json`.
+
 [Board setup](exercises/01-setup.md) · [Recording guide](exercises/02-collect-data.md) · [Two-board plan](exercises/03-model-plan.md)
 
-The [PC training notebook](notebooks/exercise_recognition.ipynb) is an optional baseline. The current Arduino sketch shows repeated updates. Use separate recordings to evaluate recognition.
+The [PC training notebook](notebooks/exercise_recognition.ipynb) is an optional baseline. 
 
 Inspired by Arduino’s [GestureToEmoji tutorial](https://github.com/arduino/ArduinoTensorFlowLiteTutorials/tree/master/GestureToEmoji).
