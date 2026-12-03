@@ -1,6 +1,7 @@
 #include <Arduino.h>
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
 
 constexpr int WINDOW_SIZE = 119;
 constexpr int AXES = 6;
@@ -54,11 +55,19 @@ void loop() {
   if (!Serial.available()) return;
   String command = Serial.readStringUntil('\n');
   command.trim();
-  if (command.length() != 1 || command[0] < '0' || command[0] > '3') {
+  if (command == "RESET") {
+    memset(weights, 0, sizeof(weights));
+    memset(biases, 0, sizeof(biases));
+    updateCount = 0;
+    Serial.println("RESET OK");
+    return;
+  }
+  const bool predictOnly = command == "PREDICT";
+  if (!predictOnly && (command.length() != 1 || command[0] < '0' || command[0] > '3')) {
     Serial.println("ERROR: expected label 0-3");
     return;
   }
-  const int label = command[0] - '0';
+  const int label = predictOnly ? -1 : command[0] - '0';
   Serial.println("READY");
 
   float sum[AXES] = {};
@@ -93,10 +102,15 @@ void loop() {
     features[axis] = mean;
     features[AXES + axis] = sqrtf(fmaxf(0.0f, variance));
   }
-  printValues("Features", features, FEATURES);
-
   float probabilities[CLASSES];
   predict(features, probabilities);
+  if (predictOnly) {
+    printValues("Prediction", probabilities, CLASSES);
+    Serial.print("Update ");
+    Serial.println(updateCount);
+    return;
+  }
+  printValues("Features", features, FEATURES);
   printValues("Before", probabilities, CLASSES);
 
   // One gradient descent update on the Arduino.
