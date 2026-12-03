@@ -83,10 +83,15 @@ Replace `COM5` with your Arduino port. The script starts from zero weights.
 It shuffles 119-row training windows and sends them over USB. The Arduino
 calculates the features and makes one SGD update per training window.
 
-The default split uses Jinxiao and Yingnan for training, Yini for validation,
-and Mohsin for testing. The board predicts without updating during
-validation and testing. Run `--epochs 1` for a quick first pass. The test
-uses the model from the final epoch.
+The script cuts each recording into non-overlapping 119-row windows. It
+shuffles windows from all four people within each exercise, then splits them
+into about 50% training, 25% validation, and 25% testing (seed 42). Each
+window goes into one split. Windows from the same person or recording can
+appear in different splits, so this measures performance on held-out
+windows from the same dataset.
+
+The board predicts without updating during validation and testing. Run
+`--epochs 1` for a quick first pass. The test uses the final epoch's model.
 
 Look in `model_output/arduino_*/` for the training log, validation and test
 predictions, epoch weight snapshots, and `metrics.json`.
