@@ -15,9 +15,8 @@ from send_window import AXES, WINDOW_SIZE, expect_reply, read_reply, send_rows
 
 EXERCISES = ("BP", "SP", "BC", "LR")
 CLASS_NAMES = ("bench_press", "overhead_press", "bicep_curl", "lateral_raise")
-TRAIN_PEOPLE = ("jinxiao", "yingnan")
-VAL_PEOPLE = ("yini",)
-TEST_PEOPLE = ("mohsin",)
+PEOPLE = ("jinxiao", "yingnan", "yini", "mohsin")
+SEED = 42
 
 
 def load_windows(folder, people):
@@ -82,6 +81,24 @@ def evaluate(board, windows, phase, epoch, updates, writer):
             "macro_f1": macro_f1, "confusion_matrix": matrix}
 
 
+def split_windows(windows):
+    rng = Random(SEED)
+    train, val, test = [], [], []
+    for label in range(len(CLASS_NAMES)):
+        group = [window for window in windows if window[2] == label]
+        if len(group) < 4:
+            raise ValueError(f"Need at least four windows for {CLASS_NAMES[label]}.")
+        rng.shuffle(group)
+        train_end = len(group) // 2
+        val_end = 3 * len(group) // 4
+        train.extend(group[:train_end])
+        val.extend(group[train_end:val_end])
+        test.extend(group[val_end:])
+    for split in (train, val, test):
+        rng.shuffle(split)
+    return train, val, test
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", required=True, help="Arduino USB port, e.g. COM5")
@@ -91,17 +108,13 @@ def main():
     if args.epochs < 1:
         parser.error("--epochs must be positive.")
 
-    people = (*TRAIN_PEOPLE, *VAL_PEOPLE, *TEST_PEOPLE)
-    if len(set(people)) != len(people) or not all((TRAIN_PEOPLE, VAL_PEOPLE, TEST_PEOPLE)):
-        raise ValueError("Use different people in the three splits.")
-    train = load_windows(args.data, TRAIN_PEOPLE)
-    val = load_windows(args.data, VAL_PEOPLE)
-    test = load_windows(args.data, TEST_PEOPLE)
+    windows = load_windows(args.data, PEOPLE)
+    train, val, test = split_windows(windows)
     print(f"Windows: {len(train)} train, {len(val)} validation, {len(test)} test.")
 
     run = Path("model_output") / datetime.now().strftime("arduino_%Y%m%d_%H%M%S_%f")
     run.mkdir(parents=True)
-    rng = Random(42)
+    rng = Random(SEED)
     updates = 0
     history = []
     with (
@@ -147,8 +160,9 @@ def main():
 
         metrics = evaluate(board, test, "test", args.epochs, updates, predictions)
 
-    summary = {"classes": CLASS_NAMES, "train_people": TRAIN_PEOPLE,
-               "validation_people": VAL_PEOPLE, "test_people": TEST_PEOPLE,
+    summary = {"classes": CLASS_NAMES, "split": "shuffled windows by class",
+               "split_seed": SEED, "window_counts": {"train": len(train),
+               "validation": len(val), "test": len(test)},
                "validation": history, "test": metrics}
     (run / "metrics.json").write_text(json.dumps(summary, indent=2))
     print(f"Test accuracy {metrics['accuracy']:.3f}, macro-F1 {metrics['macro_f1']:.3f}")
