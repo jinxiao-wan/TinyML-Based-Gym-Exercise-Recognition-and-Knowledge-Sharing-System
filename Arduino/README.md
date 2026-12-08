@@ -1,29 +1,27 @@
 # TinyML-Based Gym Exercise Recognition and Knowledge Sharing System
 
 ## 📌 Project Overview
-This project aims to develop a wearable strength-training assistant using IMU data and lightweight machine learning (TinyML). The system recognizes specific exercises and runs entirely on-device (Arduino Nano 33 BLE Sense). Furthermore, we explore the feasibility of Federated Learning to share model weights between devices via Bluetooth (BLE).
+This project develops an on-device Machine Learning system using the Arduino Nano 33 BLE Sense to recognize gym exercises (Biceps Curl and Lateral Raise). We collected IMU data (accelerometer and gyroscope) from 4 different team members to train a 1D Convolutional Neural Network (1D CNN). The trained model is then converted to TensorFlow Lite format and deployed directly onto the microcontroller for real-time inference.
+
+## 🛠️ Hardware & Software Requirements
+*   **Hardware**: Arduino Nano 33 BLE Sense (Original version).
+*   **Arduino Libraries**: `Arduino_LSM9DS1` (for IMU), `ArduTFLite` (for on-device inference).
+*   **Python Environment**: VS Code with Jupyter extension, `pandas`, `tensorflow`, `scikit-learn` (for local data processing and training).
 
 ## 📂 Repository Structure
-*   📁 **`Arduino/IMU_BLE_Sender`**: Arduino code used for collecting IMU data and streaming it to the PC via Bluetooth.
-*   📁 **`Arduino/IMU_Classifier`**: The final deployment code. It uses the trained `model.h` to perform real-time on-device inference.
+*   📁 **`Arduino/IMU_BLE_Sender`**: Arduino code for wireless data collection. Reads IMU data and sends it over BLE.
+*   📁 **`Arduino/IMU_Classifier`**: The final deployment code. Includes `model.h` and performs real-time inference.
 *   📁 **`receive_ble`**: 
-    *   `BLE_Data_Collector.py`: Python script running on the PC to receive and save BLE data as CSV.
-    *   `Train_Model.ipynb`: Jupyter Notebook used for data preprocessing, 1D CNN model training, and exporting to TFLite format.
-    *   `data.zip`: The collected dataset.
-*   📁 **`exercises`, `notebooks`, `sketches`**: Additional experiment files and course materials.
+    *   `receive_ble.py`: Python script to connect to the Arduino via Bluetooth and automatically save the incoming IMU data into a `.csv` file.
+    *   `Train_Model.ipynb`: The Jupyter notebook used for data windowing, training the 1D CNN, and exporting to TFLite.
 
-## 🏋️ Recognized Exercises (Classes)
-1. Biceps Curl
-2. Lateral Raise
-*(Add more classes if the project expands)*
+---
 
-## 🚀 Quick Start
-1. **Data Collection**: Flash `IMU_BLE_Sender.ino` to the board. Run `BLE_Data_Collector.py` on your PC and perform the exercises.
-2. **Model Training**: Upload the CSV files to Google Colab and run `Train_Model.ipynb` to generate the `model.h` file.
-3. **Deployment**: Put `model.h` in the `IMU_Classifier` folder, flash it to the board, and open the Serial Monitor to see real-time predictions.
+## 🚀 Step-by-Step Workflow
 
-## 👥 Team Members
-*   Yingnan Cui
-*   Yini Wu
-*   Jinxiao Wan
-*   Mohsin Ahmad
+### 1. Data Collection
+1. Flash `IMU_BLE_Sender.ino` to the Arduino Nano 33 BLE Sense.
+2. Power the board using a power bank (so it can be strapped to the wrist).
+3. Run the Python receiver on your PC:
+   ```bash
+   python receive_ble.py
