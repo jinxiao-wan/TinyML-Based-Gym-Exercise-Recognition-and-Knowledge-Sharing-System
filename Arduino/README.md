@@ -29,7 +29,7 @@ This project develops an on-device Machine Learning system using the Arduino Nan
 4. Perform the exercise (e.g., Biceps Curl) for 1-2 minutes. The script will automatically save the data to `data.csv`.
 5. Rename the file (e.g., `person1_BC.csv`) and repeat for all 4 team members and both exercises.
 
-### 2. Model Training (VS Code / Local Environment)
+### 2. Model Training (VS Code)
 1. Ensure you have the required Python libraries installed locally:
    ```bash
    pip install tensorflow pandas scikit-learn matplotlib
