@@ -96,6 +96,28 @@ The board predicts without updating during validation and testing. Run
 Look in `model_output/arduino_*/` for the training log, validation and test
 predictions, epoch weight snapshots, and `metrics.json`.
 
+## 7. Try the 1D CNN on the Arduino
+
+Upload [ExerciseCNN.ino](sketches/ExerciseCNN/ExerciseCNN.ino) and close
+Serial Monitor. Use the same `recordings/` folder as step 6.
+
+```powershell
+py train_cnn.py --port COM7 --check "recordings/jinxiao BC.csv" --label 2
+py train_cnn.py --port COM7 --epochs 10
+```
+
+Replace `COM7` with your board's port. The check repeats one labeled
+window five times and prints probabilities before and after each update.
+The full run starts from fresh weights and uses the same shuffled split
+as step 6. Look in `model_output/cnn_*/` for training, predictions, and
+metrics. The board keeps its trained weights in RAM until it resets.
+
+The sketch follows the notebook's two convolution and pooling blocks,
+global average pooling, dense layer with dropout, and four-output softmax.
+It uses fixed input scaling (accelerometer / 4 and gyroscope / 2000) and
+one-window SGD at 0.003. The notebook uses learned normalization and
+mini-batch Adam. The Arduino calculates the gradients and updates its weights.
+
 [Board setup](exercises/01-setup.md) · [Recording guide](exercises/02-collect-data.md) · [Two-board plan](exercises/03-model-plan.md)
 
 The [PC training notebook](notebooks/exercise_recognition.ipynb) is an optional baseline. 
