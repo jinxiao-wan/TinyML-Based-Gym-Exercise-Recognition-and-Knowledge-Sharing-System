@@ -10,7 +10,7 @@ This project aims to develop a wearable strength-training assistant using IMU da
     *   `BLE_Data_Collector.py`: Python script running on the PC to receive and save BLE data as CSV.
     *   `Train_Model.ipynb`: Jupyter Notebook used for data preprocessing, 1D CNN model training, and exporting to TFLite format.
     *   `data.zip`: The collected dataset.
-*   📁 **`exercises`, `notebooks`, `sketches`**: (如果有用，保留这行；如果没用，可以删掉这行) Additional experiment files and course materials.
+*   📁 **`exercises`, `notebooks`, `sketches`**: Additional experiment files and course materials.
 
 ## 🏋️ Recognized Exercises (Classes)
 1. Biceps Curl
