@@ -118,6 +118,35 @@ It uses fixed input scaling (accelerometer / 4 and gyroscope / 2000) and
 one-window SGD at 0.003. The notebook uses learned normalization and
 mini-batch Adam. The Arduino calculates the gradients and updates its weights.
 
+## 8. Compare softmax and CNN
+
+Use the same recordings for both models. Upload the matching sketch for
+each script and close Serial Monitor. Run each command with seeds 42, 43,
+and 44. Replace COM7 with your board's port.
+
+```powershell
+py train_on_device.py --port COM7 --epochs 30 --train-seed 42 --validation-only --output model_output/compare_val
+py train_cnn.py --port COM7 --epochs 30 --train-seed 42 --validation-only --output model_output/compare_val
+py compare_runs.py model_output/compare_val
+```
+
+The report shows the best validation epoch for each seed and the mean and
+standard deviation across runs. If you rerun a seed, move its old run folder
+out of the comparison folder first.
+
+For the final test, keep a fresh session in a separate folder called
+`fresh_recordings/`. Put one CSV per exercise there, named `fresh BP.csv`,
+`fresh SP.csv`, `fresh BC.csv`, and `fresh LR.csv`. Rerun each model with
+its same seed and best epoch from the validation report. For example, if
+seed 42 for softmax peaked at epoch 4:
+
+```powershell
+py train_on_device.py --port COM7 --epochs 4 --train-seed 42 --fresh-test fresh_recordings --output model_output/compare_test
+```
+
+Repeat for all seeds and both models, then run
+`py compare_runs.py model_output/compare_test --test`.
+
 [Board setup](exercises/01-setup.md) · [Recording guide](exercises/02-collect-data.md) · [Two-board plan](exercises/03-model-plan.md)
 
 The [PC training notebook](notebooks/exercise_recognition.ipynb) is an optional baseline. 
