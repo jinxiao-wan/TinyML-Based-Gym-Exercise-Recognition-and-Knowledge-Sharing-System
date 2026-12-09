@@ -3,6 +3,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+// Softmax classifier: 119 x 6 samples -> six means and six standard deviations
+// -> four class probabilities. The classifier has no hidden layers.
 constexpr int WINDOW_SIZE = 119;
 constexpr int AXES = 6;
 constexpr int FEATURES = 12;
