@@ -67,58 +67,18 @@ To switch exercises, type `label` followed by the new name, such as `label bicep
 
 Python sends 119 labeled IMU rows over USB. The Arduino calculates the features and updates its weights. The script defaults to five updates on the same 119 rows. Change `UPDATES` to run more steps, or set `ROW_STEP = 119` for consecutive windows. Each update prints the four probabilities before and after, then the four biases and all 48 weights. `Weights 0` through `Weights 3` follow the label order above. Each row has six mean weights followed by six standard-deviation weights, in IMU axis order. Reset the board to start from zero weights. Re-upload the capture sketch when you want to collect more data over BLE.
 
-## 6. Train and test the full dataset on one Arduino
+## 6. Model architectures
 
-Upload the latest learning sketch from step 5 and close Serial Monitor.
-Extract the 16 CSVs directly into `recordings/`. Keep names like
-`jinxiao BC.csv`. The codes are BP (bench press), SP (shoulder/overhead
-press), BC (bicep curl), and LR (lateral raise).
+Both models take a window of 119 IMU samples and return probabilities for bench press, overhead press, bicep curl, and lateral raise.
 
-```powershell
-py -m pip install pyserial
-py train_on_device.py --port COM5 --epochs 5
-```
+| Model | Input and layers |
+| --- | --- |
+| [Softmax classifier](sketches/OnDeviceLearningCheck/OnDeviceLearningCheck.ino) | Computes the mean and standard deviation of each of the six IMU channels. The 12 features feed directly into a four-output softmax layer with no hidden layers. |
+| [1D CNN](sketches/ExerciseCNN/ExerciseCNN.ino) | Takes the full 119 × 6 sensor window. It uses two convolution blocks (16 and 32 filters, each followed by ReLU and max pooling), global average pooling, a 32-unit ReLU layer with dropout during training, and a four-output softmax layer. |
 
-Replace `COM5` with your Arduino port. The script starts from zero weights.
-It shuffles 119-row training windows and sends them over USB. The Arduino
-calculates the features and makes one SGD update per training window.
+## 7. Compare softmax and CNN
 
-The script cuts each recording into non-overlapping 119-row windows. It
-shuffles windows from all four people within each exercise, then splits them
-into about 50% training, 25% validation, and 25% testing (seed 42). Each
-window goes into one split. Windows from the same person or recording can
-appear in different splits, so this measures performance on held-out
-windows from the same dataset.
-
-The board predicts without updating during validation and testing. Run
-`--epochs 1` for a quick first pass. The test uses the final epoch's model.
-
-Look in `model_output/arduino_*/` for the training log, validation and test
-predictions, epoch weight snapshots, and `metrics.json`.
-
-## 7. Try the 1D CNN on the Arduino
-
-Upload [ExerciseCNN.ino](sketches/ExerciseCNN/ExerciseCNN.ino) and close
-Serial Monitor. Use the same `recordings/` folder as step 6.
-
-```powershell
-py train_cnn.py --port COM7 --check "recordings/jinxiao BC.csv" --label 2
-py train_cnn.py --port COM7 --epochs 10
-```
-
-Replace `COM7` with your board's port. The check repeats one labeled
-window five times and prints probabilities before and after each update.
-The full run starts from fresh weights and uses the same shuffled split
-as step 6. Look in `model_output/cnn_*/` for training, predictions, and
-metrics. The board keeps its trained weights in RAM until it resets.
-
-The sketch follows the notebook's two convolution and pooling blocks,
-global average pooling, dense layer with dropout, and four-output softmax.
-It uses fixed input scaling (accelerometer / 4 and gyroscope / 2000) and
-one-window SGD at 0.003. The notebook uses learned normalization and
-mini-batch Adam. The Arduino calculates the gradients and updates its weights.
-
-## 8. Compare softmax and CNN
+Install `pyserial` with `py -m pip install pyserial` and extract the 16 CSVs directly into `recordings/`. Keep names like `jinxiao BC.csv`.
 
 Use the same recordings for both models. Upload the matching sketch for
 each script and close Serial Monitor. Run each command with seeds 42, 43,
