@@ -3,7 +3,8 @@
 #include <stdint.h>
 #include <stdlib.h>
 
-// 119x6 -> Conv(16) -> Pool -> Conv(32) -> Pool -> Average -> Dense(32) -> 4.
+// 119 x 6 -> Conv(16), ReLU, max pool -> Conv(32), ReLU, max pool
+// -> global average pool -> Dense(32), ReLU, training dropout -> four-class softmax.
 constexpr int WINDOW = 119;
 constexpr int AXES = 6;
 constexpr int H1 = 16;
