@@ -43,6 +43,11 @@ def main():
     parser.add_argument("--epochs", type=int, default=4)
     parser.add_argument("--check", type=Path, help="Send one CSV window five times")
     parser.add_argument("--label", type=int, choices=range(4), default=2)
+    parser.add_argument("--train-seed", type=int, default=SEED)
+    parser.add_argument("--output", type=Path, default=Path("model_output"))
+    evaluation = parser.add_mutually_exclusive_group()
+    evaluation.add_argument("--validation-only", action="store_true")
+    evaluation.add_argument("--fresh-test", type=Path, help="Folder containing fresh BP.csv, fresh SP.csv, fresh BC.csv, and fresh LR.csv")
     args = parser.parse_args()
     if args.check is not None:
         check_window(args.port, args.check, args.label)
@@ -52,11 +57,13 @@ def main():
 
     windows = load_windows(args.data, PEOPLE)
     train, val, test = split_windows(windows)
+    if args.fresh_test:
+        test = load_windows(args.fresh_test, ("fresh",))
     print(f"Windows: {len(train)} train, {len(val)} validation, {len(test)} test.")
 
-    run = Path("model_output") / datetime.now().strftime("cnn_%Y%m%d_%H%M%S_%f")
+    run = args.output / datetime.now().strftime("cnn_%Y%m%d_%H%M%S_%f")
     run.mkdir(parents=True)
-    rng = Random(SEED)
+    rng = Random(args.train_seed)
     updates = 0
     history = []
     with (
@@ -94,18 +101,22 @@ def main():
             print(f"Epoch {epoch}: validation loss {metrics['loss']:.3f}, "
                   f"macro-F1 {metrics['macro_f1']:.3f}")
 
-        metrics = evaluate(board, test, "test", args.epochs, updates, predictions)
+        test_metrics = None
+        if not args.validation_only:
+            test_metrics = evaluate(board, test, "test", args.epochs, updates, predictions)
 
     summary = {"model": "cnn", "classes": CLASS_NAMES, "split": "shuffled windows by class",
-               "split_seed": SEED, "window_counts": {"train": len(train),
+               "split_seed": SEED, "train_seed": args.train_seed,
+               "test_source": "fresh" if args.fresh_test else "window_split", "window_counts": {"train": len(train),
                "validation": len(val), "test": len(test)},
-               "validation": history, "test": metrics}
+               "validation": history, "test": test_metrics}
     (run / "metrics.json").write_text(json.dumps(summary, indent=2))
-    print(f"Test accuracy {metrics['accuracy']:.3f}, macro-F1 {metrics['macro_f1']:.3f}")
-    print("Confusion matrix (rows: true class, columns: predicted class)")
-    print(", ".join(CLASS_NAMES))
-    for row in metrics["confusion_matrix"]:
-        print(row)
+    if test_metrics is not None:
+        print(f"Test accuracy {test_metrics['accuracy']:.3f}, macro-F1 {test_metrics['macro_f1']:.3f}")
+        print("Confusion matrix (rows: true class, columns: predicted class)")
+        print(", ".join(CLASS_NAMES))
+        for row in test_metrics["confusion_matrix"]:
+            print(row)
     print(f"Results saved in {run}")
 
 
