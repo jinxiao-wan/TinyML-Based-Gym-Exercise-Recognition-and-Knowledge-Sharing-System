@@ -107,6 +107,34 @@ py train_on_device.py --port COM7 --epochs 4 --train-seed 42 --fresh-test fresh_
 Repeat for all seeds and both models, then run
 `py compare_runs.py model_output/compare_test --test`.
 
+## 8. Share a CNN between two Arduinos
+
+Install **ArduinoBLE** in Arduino IDE and upload the updated
+[ExerciseCNN.ino](sketches/ExerciseCNN/ExerciseCNN.ino) to both boards.
+Close Serial Monitor, keep both boards plugged in, and turn on Bluetooth
+in Windows.
+
+Use the original 16 CSVs in `recordings/`. Put a separate test session in
+`fresh_recordings/` with four files named `fresh BP.csv`, `fresh SP.csv`,
+`fresh BC.csv`, and `fresh LR.csv`.
+
+```powershell
+py -m pip install -r requirements.txt
+py -m pip install pyserial
+py federate_cnn.py --port-a COM7 --port-b COM8 --fresh-test fresh_recordings
+```
+
+Replace the COM ports with your board ports. A trains on bench press and
+bicep curls. B trains on overhead press and lateral raises. The PC sends
+labeled windows over USB. Each board trains for one local epoch by default.
+The PC reads and averages all 3,060 parameters over BLE (`GymCNN-A` and
+`GymCNN-B`), then installs and verifies the shared weights on both boards.
+
+Both local models and both copies of the shared model predict on the same
+fresh windows. The output folder under `model_output/federated_cnn_*/`
+contains `metrics.json`, `predictions.csv`, and `models.json`. Reset both
+boards before rerunning. The board keeps its trained model in RAM.
+
 [Board setup](exercises/01-setup.md) · [Recording guide](exercises/02-collect-data.md) · [Two-board plan](exercises/03-model-plan.md)
 
 The [PC training notebook](notebooks/exercise_recognition.ipynb) is an optional baseline. 
