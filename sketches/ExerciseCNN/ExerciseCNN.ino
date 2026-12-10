@@ -1,4 +1,6 @@
 #include <Arduino.h>
+#include <ArduinoBLE.h>
+#include <string.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdlib.h>
@@ -18,10 +20,26 @@ float input[WINDOW * AXES];
 float pool1[P1 * H1], pool2[P2 * H2];
 float grad1[P1 * H1], grad2[P2 * H2];
 uint8_t picks1[P1 * H1], picks2[P2 * H2];
-float kernel1[H1 * 3 * AXES], bias1[H1];
-float kernel2[H2 * 3 * H1], bias2[H2];
-float dense[H2 * H2], denseBias[H2];
-float output[CLASSES * H2], outputBias[CLASSES];
+struct Model {
+  float kernel1[H1 * 3 * AXES], bias1[H1];
+  float kernel2[H2 * 3 * H1], bias2[H2];
+  float dense[H2 * H2], denseBias[H2];
+  float output[CLASSES * H2], outputBias[CLASSES];
+};
+
+Model model;
+constexpr int PARAMETERS = 3060;
+constexpr int CHUNK = 4;
+static_assert(sizeof(Model) == PARAMETERS * 4 && sizeof(float) == 4, "Unexpected model layout");
+float incomingModel[PARAMETERS];
+int received = 0;
+bool receiving = false;
+bool bleStarted = false;
+
+BLEService modelService("dc280001-f567-4aaa-ac21-c53391aa7800");
+BLECharacteristic modelRequest("dc280002-f567-4aaa-ac21-c53391aa7800", BLEWrite, 19);
+BLECharacteristic modelReply("dc280003-f567-4aaa-ac21-c53391aa7800", BLERead, 19);
+
 float average[H2], hidden[H2], hiddenScale[H2];
 unsigned long updates = 0;
 uint32_t randomState = 42;
@@ -40,14 +58,14 @@ void initWeights(float *weights, int count, int fanIn, int fanOut) {
 
 void resetModel() {
   randomState = 42;
-  initWeights(kernel1, H1 * 3 * AXES, 3 * AXES, 3 * H1);
-  initWeights(kernel2, H2 * 3 * H1, 3 * H1, 3 * H2);
-  initWeights(dense, H2 * H2, H2, H2);
-  initWeights(output, CLASSES * H2, H2, CLASSES);
-  for (float &b : bias1) b = 0;
-  for (float &b : bias2) b = 0;
-  for (float &b : denseBias) b = 0;
-  for (float &b : outputBias) b = 0;
+  initWeights(model.kernel1, H1 * 3 * AXES, 3 * AXES, 3 * H1);
+  initWeights(model.kernel2, H2 * 3 * H1, 3 * H1, 3 * H2);
+  initWeights(model.dense, H2 * H2, H2, H2);
+  initWeights(model.output, CLASSES * H2, H2, CLASSES);
+  for (float &b : model.bias1) b = 0;
+  for (float &b : model.bias2) b = 0;
+  for (float &b : model.denseBias) b = 0;
+  for (float &b : model.outputBias) b = 0;
   updates = 0;
 }
 
@@ -70,24 +88,24 @@ void convPool(const float *x, int channels, int filters, int steps,
 }
 
 void forward(float *p, bool training) {
-  convPool(input, AXES, H1, P1, kernel1, bias1, pool1, picks1);
-  convPool(pool1, H1, H2, P2, kernel2, bias2, pool2, picks2);
+  convPool(input, AXES, H1, P1, model.kernel1, model.bias1, pool1, picks1);
+  convPool(pool1, H1, H2, P2, model.kernel2, model.bias2, pool2, picks2);
   for (int j = 0; j < H2; ++j) {
     float sum = 0;
     for (int t = 0; t < P2; ++t) sum += pool2[t * H2 + j];
     average[j] = sum / P2;
   }
   for (int k = 0; k < H2; ++k) {
-    float z = denseBias[k];
-    for (int j = 0; j < H2; ++j) z += dense[k * H2 + j] * average[j];
+    float z = model.denseBias[k];
+    for (int j = 0; j < H2; ++j) z += model.dense[k * H2 + j] * average[j];
     const float keep = training ? (uniform() < 0.2f ? 0.0f : 1.25f) : 1.0f;
     hiddenScale[k] = z > 0 ? keep : 0;
     hidden[k] = fmaxf(0, z) * keep;
   }
   float largest = -INFINITY;
   for (int k = 0; k < CLASSES; ++k) {
-    p[k] = outputBias[k];
-    for (int j = 0; j < H2; ++j) p[k] += output[k * H2 + j] * hidden[j];
+    p[k] = model.outputBias[k];
+    for (int j = 0; j < H2; ++j) p[k] += model.output[k * H2 + j] * hidden[j];
     largest = fmaxf(largest, p[k]);
   }
   float total = 0;
@@ -125,25 +143,25 @@ void learn(int label) {
   float dHidden[H2] = {}, dAverage[H2] = {};
   for (int k = 0; k < CLASSES; ++k) {
     const float g = p[k] - (k == label ? 1.0f : 0.0f);
-    outputBias[k] -= LR * g;
+    model.outputBias[k] -= LR * g;
     for (int j = 0; j < H2; ++j) {
       const int w = k * H2 + j;
-      dHidden[j] += output[w] * g;
-      output[w] -= LR * hidden[j] * g;
+      dHidden[j] += model.output[w] * g;
+      model.output[w] -= LR * hidden[j] * g;
     }
   }
   for (int k = 0; k < H2; ++k) {
     const float g = dHidden[k] * hiddenScale[k];
-    denseBias[k] -= LR * g;
+    model.denseBias[k] -= LR * g;
     for (int j = 0; j < H2; ++j) {
       const int w = k * H2 + j;
-      dAverage[j] += dense[w] * g;
-      dense[w] -= LR * average[j] * g;
+      dAverage[j] += model.dense[w] * g;
+      model.dense[w] -= LR * average[j] * g;
     }
   }
   for (int i = 0; i < P2 * H2; ++i) grad2[i] = dAverage[i % H2] / P2;
-  updateConv(pool1, H1, H2, P2, pool2, picks2, grad2, kernel2, bias2, grad1);
-  updateConv(input, AXES, H1, P1, pool1, picks1, grad1, kernel1, bias1, nullptr);
+  updateConv(pool1, H1, H2, P2, pool2, picks2, grad2, model.kernel2, model.bias2, grad1);
+  updateConv(input, AXES, H1, P1, pool1, picks1, grad1, model.kernel1, model.bias1, nullptr);
   ++updates;
 }
 
@@ -158,6 +176,50 @@ void report(const char *name) {
   Serial.println();
 }
 
+// Packets contain a command, a little-endian float index, and up to four floats.
+void pollModelBle() {
+  BLE.poll();
+  if (!modelRequest.written()) return;
+  uint8_t packet[19] = {};
+  const int length = modelRequest.readValue(packet, sizeof(packet));
+  const uint8_t op = packet[0];
+  const int index = packet[1] | (packet[2] << 8);
+  uint8_t reply[19] = {op, packet[1], packet[2]};
+  int replyLength = 3;
+
+  if (length == 3 && op == 'B' && index == 0) {
+    received = 0;
+    receiving = true;
+  } else if (length == 19 && op == 'W' && receiving &&
+             index == received && index <= PARAMETERS - CHUNK) {
+    float chunk[CHUNK];
+    memcpy(chunk, packet + 3, sizeof(chunk));
+    for (float value : chunk) {
+      if (!isfinite(value)) {
+        reply[0] = 'E';
+        modelReply.writeValue(reply, replyLength);
+        return;
+      }
+    }
+    memcpy(incomingModel + index, chunk, sizeof(chunk));
+    received += CHUNK;
+  } else if (length == 3 && (op == 'R' || (op == 'S' && receiving && received == PARAMETERS)) &&
+             index % CHUNK == 0 && index <= PARAMETERS - CHUNK) {
+    const auto *bytes = op == 'R'
+        ? reinterpret_cast<const uint8_t *>(&model)
+        : reinterpret_cast<const uint8_t *>(incomingModel);
+    memcpy(reply + 3, bytes + 4 * index, 4 * CHUNK);
+    replyLength = 19;
+  } else if (length == 3 && op == 'C' && index == 0 &&
+             receiving && received == PARAMETERS) {
+    memcpy(&model, incomingModel, sizeof(model));
+    receiving = false;
+  } else {
+    reply[0] = 'E';
+  }
+  modelReply.writeValue(reply, replyLength);
+}
+
 void setup() {
   Serial.begin(115200);
   Serial.setTimeout(3000);
@@ -165,9 +227,26 @@ void setup() {
 }
 
 void loop() {
+  if (bleStarted) pollModelBle();
   if (!Serial.available()) return;
   String command = Serial.readStringUntil('\n');
   command.trim();
+  if (command == "BLE A" || command == "BLE B") {
+    if (bleStarted || !BLE.begin()) {
+      Serial.println("ERROR: BLE already started or unavailable; reset the board");
+      return;
+    }
+    BLE.setLocalName(command == "BLE A" ? "GymCNN-A" : "GymCNN-B");
+    BLE.setAdvertisedService(modelService);
+    modelService.addCharacteristic(modelRequest);
+    modelService.addCharacteristic(modelReply);
+    BLE.addService(modelService);
+    const uint8_t empty[] = {0, 0, 0};
+    modelReply.writeValue(empty, sizeof(empty));
+    bleStarted = BLE.advertise();
+    Serial.println(bleStarted ? "BLE READY" : "ERROR: BLE advertising failed");
+    return;
+  }
   if (command == "CNN RESET") {
     resetModel();
     Serial.println("CNN READY");
@@ -175,7 +254,7 @@ void loop() {
   }
   const bool predictOnly = command == "PREDICT";
   if (!predictOnly && (command.length() != 1 || command[0] < '0' || command[0] > '3')) {
-    Serial.println("ERROR: expected CNN RESET, PREDICT, or label 0-3");
+    Serial.println("ERROR: expected CNN RESET, BLE A/B, PREDICT, or label 0-3");
     return;
   }
 
