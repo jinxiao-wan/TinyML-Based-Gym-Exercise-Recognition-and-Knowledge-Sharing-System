@@ -1,0 +1,13 @@
+{
+  "transport": "Arduino-to-Arduino BLE",
+  "aggregator": "Board A",
+  "method": "disjoint-label prototype union",
+  "encoder": "shared frozen deterministic CNN initialization",
+  "prototype_table_bytes": 528,
+  "unique_peer_class_bytes": 264,
+  "verified": true,
+  "local_updates": {
+    "A": 76,
+    "B": 76
+  }
+}
