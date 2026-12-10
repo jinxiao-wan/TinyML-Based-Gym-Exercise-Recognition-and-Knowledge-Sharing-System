@@ -115,17 +115,20 @@ def main():
     parser.add_argument("--port-a", required=True)
     parser.add_argument("--port-b", required=True)
     parser.add_argument("--data", type=Path, default=Path("recordings"))
-    parser.add_argument("--fresh-test", type=Path, required=True)
+    parser.add_argument("--fresh-test", type=Path, help="Use a separate fresh test session")
     parser.add_argument("--local-epochs", type=int, default=1)
     args = parser.parse_args()
     if args.port_a.casefold() == args.port_b.casefold() or args.local_epochs < 1:
         parser.error("Use two different USB ports and at least one local epoch.")
-    all_train, _, _ = split_windows(load_windows(args.data, PEOPLE))
-    test = load_windows(args.fresh_test, ("fresh",))
+    all_train, _, test = split_windows(load_windows(args.data, PEOPLE))
+    test_source = "window_split"
+    if args.fresh_test is not None:
+        test = load_windows(args.fresh_test, ("fresh",))
+        test_source = "fresh"
     partitions = [[window for window in all_train if window[2] in labels]
                   for labels in ((0, 2), (1, 3))]
     counts = [len(windows) for windows in partitions]
-    print(f"Training windows: A {counts[0]}, B {counts[1]}. Fresh test: {len(test)}.", flush=True)
+    print(f"Training windows: A {counts[0]}, B {counts[1]}. Test: {len(test)} windows ({test_source}).", flush=True)
 
     run = Path("model_output") / datetime.now().strftime("federated_cnn_%Y%m%d_%H%M%S_%f")
     run.mkdir(parents=True)
@@ -168,7 +171,8 @@ def main():
         score["recall"] = {name: matrix[i][i] / sum(matrix[i])
                            for i, name in enumerate(CLASS_NAMES)}
     summary = {"classes": CLASS_NAMES, "local_epochs": args.local_epochs,
-               "training_windows": dict(zip("AB", counts)), "results": metrics}
+               "training_windows": dict(zip("AB", counts)), "test_source": test_source,
+               "test_windows": len(test), "results": metrics}
     (run / "metrics.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     for stage, score in metrics.items():
         print(f"{stage}: accuracy {score['accuracy']:.3f}, macro-F1 {score['macro_f1']:.3f}")
