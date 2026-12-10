@@ -114,14 +114,12 @@ Install **ArduinoBLE** in Arduino IDE and upload the updated
 Close Serial Monitor, keep both boards plugged in, and turn on Bluetooth
 in Windows.
 
-Use the original 16 CSVs in `recordings/`. Put a separate test session in
-`fresh_recordings/` with four files named `fresh BP.csv`, `fresh SP.csv`,
-`fresh BC.csv`, and `fresh LR.csv`.
+Use the original 16 CSVs in `recordings/`.
 
 ```powershell
 py -m pip install -r requirements.txt
 py -m pip install pyserial
-py federate_cnn.py --port-a COM7 --port-b COM8 --fresh-test fresh_recordings
+py federate_cnn.py --port-a COM7 --port-b COM8
 ```
 
 Replace the COM ports with your board ports. A trains on bench press and
@@ -131,7 +129,9 @@ The PC reads and averages all 3,060 parameters over BLE (`GymCNN-A` and
 `GymCNN-B`), then installs and verifies the shared weights on both boards.
 
 Both local models and both copies of the shared model predict on the same
-fresh windows. The output folder under `model_output/federated_cnn_*/`
+held-out windows from the existing recordings. To test a separate session,
+add `--fresh-test fresh_recordings` and name the four CSVs `fresh BP.csv`,
+`fresh SP.csv`, `fresh BC.csv`, and `fresh LR.csv`. The output folder under `model_output/federated_cnn_*/`
 contains `metrics.json`, `predictions.csv`, and `models.json`. Reset both
 boards before rerunning. The board keeps its trained model in RAM.
 
