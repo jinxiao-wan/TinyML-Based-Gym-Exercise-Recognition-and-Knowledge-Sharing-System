@@ -26,7 +26,7 @@ Four exercises were collected from 4 team members (16 CSV files in total):
 | Code | Exercise |
 | :--- | :--- |
 | **BP** | Bench Press |
-| **SP** | Shoulder / Overhead Press |
+| **SP** | Overhead Press |
 | **BC** | Bicep Curl |
 | **LR** | Lateral Raise |
 
