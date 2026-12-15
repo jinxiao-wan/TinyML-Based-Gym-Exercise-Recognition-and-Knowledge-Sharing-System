@@ -37,3 +37,4 @@ Four exercises were collected from 4 team members (16 CSV files in total):
 - `while (!Serial);` is commented out in the Arduino sketch so the board can run when powered by a power bank without a PC serial connection.
 - Keep sensor placement and strapping tightness consistent across all recordings.
 - Close any open Arduino Serial Monitor before running the Python BLE receiver.
+- We used BLE instead of a USB cable because the USB cable was too short and restricted natural exercise movements. Powering the board via a power bank allowed unrestricted wrist motion during data collection.
