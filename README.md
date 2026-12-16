@@ -1,142 +1,129 @@
-# Wearable Exercise Recognition
+# TinyML-Based Gym Exercise Recognition and Knowledge Sharing System
 
-Our EITP40 project uses an Arduino Nano 33 BLE Sense to record wrist motion and classify four gym exercises.
+EITP40 — Machine Learning for Internet of Things, Lund University
 
-## 1. Set up on Windows
+We use two Arduino Nano 33 BLE Sense boards to recognize four gym exercises. Each board trains on two classes locally. Through Bluetooth Low Energy (BLE), both boards share knowledge and learn to recognize all four exercises.
 
-Install Git, Python, and Arduino IDE. In PowerShell, run:
+## Project pipeline
+
+1. Collect wrist IMU data through BLE.
+2. Split recordings into training, validation and test windows.
+3. Train softmax and CNN models directly on Arduino.
+4. Share CNN parameters using Federated Averaging (FedAvg).
+5. Learn and exchange class prototypes.
+6. Evaluate both boards and perform live recognition.
+
+## 1. Setup
+
+Install Python, Git and Arduino IDE.
 
 ```powershell
 git clone https://github.com/jinxiao-wan/TinyML-Based-Gym-Exercise-Recognition-and-Knowledge-Sharing-System.git
 cd TinyML-Based-Gym-Exercise-Recognition-and-Knowledge-Sharing-System
-py -m pip install -r requirements.txt
+py -m pip install -r requirements.txt pyserial
 ```
 
-Already cloned it? Run `git pull` from the project folder instead, then install the requirements.
+In Arduino IDE, install Arduino Mbed OS Nano Boards, ArduinoBLE and the IMU library for your board. Set `NANO_SENSE_REV2` to match the hardware in sketches that provide this setting.
 
-## 2. Upload the Arduino sketch
+| Board | Setting | IMU library |
+| --- | --- | --- |
+| Nano 33 BLE Sense | 0 | Arduino_LSM9DS1 |
+| Nano 33 BLE Sense Rev2 | 1 | Arduino_BMI270_BMM150 |
 
-1. Plug the board into your laptop with a USB data cable.
-2. In Arduino IDE, install **Arduino Mbed OS Nano Boards**, **ArduinoBLE**, and the IMU library for your board.
-3. Open [IMU_Capture.ino](sketches/IMU_Capture/IMU_Capture.ino) and set `NANO_SENSE_REV2`.
+## 2. Data collection
 
-   | Board | Setting | IMU library |
-   | --- | --- | --- |
-   | Nano 33 BLE Sense Rev2 | `1` | `Arduino_BMI270_BMM150` |
-   | Original Nano 33 BLE Sense | `0` | `Arduino_LSM9DS1` |
-
-4. Select your board and USB port, then click **Upload**.
-
-## 3. Check Bluetooth
-
-Keep the board powered and turn on Bluetooth in Windows. In PowerShell, run:
-
-```powershell
-py collect_data.py --device GymIMU-A --check-ble
-```
-
-Wait for `BLE successfully connected`. This check creates no CSV. If it fails, run `py collect_data.py --list-devices` to check the board name.
-
-## 4. Record the exercises
+Upload [IMU_Capture.ino](sketches/IMU_Capture/IMU_Capture.ino).
 
 ```powershell
 py collect_data.py --device GymIMU-A --duration 60 --label bench_press_p01_s01
 ```
 
-Press **Enter** and start exercising when you see `Recording now.` Each take stops after one minute and saves automatically to `recordings/`. Keep the board on the same wrist and in the same position.
+Press Enter to start recording. Data are saved in `recordings/`.
 
-To switch exercises, type `label` followed by the new name, such as `label bicep_curl_p01_s01`. Then press **Enter** at the blank prompt to start the next take.
+The project dataset contains 16 recordings (four participants, four exercises, 60 seconds each). Each sample contains three acceleration and three angular velocity values.
 
-| Exercise | Class label |
-| --- | --- |
-| Bench press | `bench_press` |
-| Overhead press | `overhead_press` |
-| Bicep curls | `bicep_curl` |
-| Lateral raises | `lateral_raise` |
+For training, place the original CSV files directly in `recordings/`, preserving names such as `jinxiao BC.csv`.
 
-## 5. Observe repeated training updates on the Arduino
+The training scripts create non-overlapping 119 × 6 windows and split them into approximately 50% training, 25% validation and 25% testing.
 
-1. Upload [OnDeviceLearningCheck.ino](sketches/OnDeviceLearningCheck/OnDeviceLearningCheck.ino). Close Arduino Serial Monitor.
-2. In [send_window.py](send_window.py), set `PORT` and `CSV_FILE` for one existing recording. Use `LABEL = 0` for bench press, `1` for overhead press, `2` for bicep curls, or `3` for lateral raises. Set `START_ROW` to skip any pause at the start.
-3. In PowerShell, run:
+| Label | Exercise | Local board |
+| --- | --- | --- |
+| 0 | Bench press (BP) | A |
+| 1 | Shoulder press (SP) | B |
+| 2 | Bicep curl (BC) | A |
+| 3 | Lateral raise (LR) | B |
 
-   ```powershell
-   py -m pip install pyserial
-   py send_window.py
-   ```
+## 3. On-device training
 
-Python sends 119 labeled IMU rows over USB. The Arduino calculates the features and updates its weights. The script defaults to five updates on the same 119 rows. Change `UPDATES` to run more steps, or set `ROW_STEP = 119` for consecutive windows. Each update prints the four probabilities before and after, then the four biases and all 48 weights. `Weights 0` through `Weights 3` follow the label order above. Each row has six mean weights followed by six standard-deviation weights, in IMU axis order. Reset the board to start from zero weights. Re-upload the capture sketch when you want to collect more data over BLE.
+The PC prepares and sends labeled windows through USB serial. Forward propagation, gradient calculation and SGD updates run on the Arduino.
 
-## 6. Model architectures
+| Model | Input | Parameters | Learning rate |
+| --- | --- | ---: | ---: |
+| Softmax | 12 mean and standard deviation features | 52 | 0.1 |
+| 1D CNN | 119 × 6 IMU window | 3,060 | 0.003 |
 
-Both models take a window of 119 IMU samples and return probabilities for bench press, overhead press, bicep curl, and lateral raise.
+Upload the corresponding sketch and close Arduino Serial Monitor before running the Python script.
 
-| Model | Input and layers |
-| --- | --- |
-| [Softmax classifier](sketches/OnDeviceLearningCheck/OnDeviceLearningCheck.ino) | Computes the mean and standard deviation of each of the six IMU channels. The 12 features feed directly into a four-output softmax layer with no hidden layers. |
-| [1D CNN](sketches/ExerciseCNN/ExerciseCNN.ino) | Takes the full 119 × 6 sensor window. It uses two convolution blocks (16 and 32 filters, each followed by ReLU and max pooling), global average pooling, a 32-unit ReLU layer with dropout during training, and a four-output softmax layer. |
-
-## 7. Compare softmax and CNN
-
-Install `pyserial` with `py -m pip install pyserial` and extract the 16 CSVs directly into `recordings/`. Keep names like `jinxiao BC.csv`.
-
-Use the same recordings for both models. Upload the matching sketch for
-each script and close Serial Monitor. Run each command with seeds 42, 43,
-and 44. Replace COM7 with your board's port.
+**Softmax:** [OnDeviceLearningCheck.ino](sketches/OnDeviceLearningCheck/OnDeviceLearningCheck.ino)
 
 ```powershell
-py train_on_device.py --port COM7 --epochs 30 --train-seed 42 --validation-only --output model_output/compare_val
-py train_cnn.py --port COM7 --epochs 30 --train-seed 42 --validation-only --output model_output/compare_val
-py compare_runs.py model_output/compare_val
+py train_on_device.py --port COM7 --epochs 20
 ```
 
-The report shows the best validation epoch for each seed and the mean and
-standard deviation across runs. If you rerun a seed, move its old run folder
-out of the comparison folder first.
-
-For the final test, keep a fresh session in a separate folder called
-`fresh_recordings/`. Put one CSV per exercise there, named `fresh BP.csv`,
-`fresh SP.csv`, `fresh BC.csv`, and `fresh LR.csv`. Rerun each model with
-its same seed and best epoch from the validation report. For example, if
-seed 42 for softmax peaked at epoch 4:
+**CNN:** [ExerciseCNN.ino](sketches/ExerciseCNN/ExerciseCNN.ino)
 
 ```powershell
-py train_on_device.py --port COM7 --epochs 4 --train-seed 42 --fresh-test fresh_recordings --output model_output/compare_test
+py train_cnn.py --port COM7 --epochs 20
 ```
 
-Repeat for all seeds and both models, then run
-`py compare_runs.py model_output/compare_test --test`.
+Replace COM7 with your board's serial port.
 
-## 8. Share a CNN between two Arduinos
+## 4. Federated learning and prototype sharing
 
-Install **ArduinoBLE** in Arduino IDE and upload the updated
-[ExerciseCNN.ino](sketches/ExerciseCNN/ExerciseCNN.ino) to both boards.
-Close Serial Monitor, keep both boards plugged in, and turn on Bluetooth
-in Windows.
+The final implementation is in [3_Federated Knowledge Sharing_LIve](3_Federated%20Knowledge%20Sharing_LIve/).
 
-Use the original 16 CSVs in `recordings/`.
+- Both boards start with identical CNN parameters and train on their assigned classes.
+- Board A receives Board B's parameters over BLE, calculates the weighted average and sends the shared model back.
+- After FedAvg, the shared CNN feature extractor is frozen.
+- Each board averages its local 32-dimensional feature vectors to create class prototypes.
+- Both boards exchange prototypes over BLE and classify new samples using cosine similarity.
+
+The PC coordinates training, but model updates, parameter averaging and prototype sharing take place on the boards. No raw training data are exchanged between boards.
+
+Upload [ExerciseCNN_HybridLiveMenu.ino](3_Federated%20Knowledge%20Sharing_LIve/ExerciseCNN_HybridLiveMenu/ExerciseCNN_HybridLiveMenu.ino) to both boards. From the repository root, run:
 
 ```powershell
-py -m pip install -r requirements.txt
-py -m pip install pyserial
-py federate_cnn.py --port-a COM7 --port-b COM8
+$env:PYTHONPATH = (Get-Location).Path
+py "3_Federated Knowledge Sharing_LIve/federate_cnn_hybrid_live_menu.py" --port-a COM3 --port-b COM7 --rounds 2 --local-epochs 2 --live-menu
 ```
 
-Replace the COM ports with your board ports. A trains on bench press and
-bicep curls. B trains on overhead press and lateral raises. The PC sends
-labeled windows over USB. Each board trains for one local epoch by default.
-The PC reads and averages all 3,060 parameters over BLE (`GymCNN-A` and
-`GymCNN-B`), then installs and verifies the shared weights on both boards.
+Replace the COM ports with your board ports. The script trains both boards, performs direct BLE sharing and evaluates them on the same four-class test set.
 
-Both local models and both copies of the shared model predict on the same
-held-out windows from the existing recordings. To test a separate session,
-add `--fresh-test fresh_recordings` and name the four CSVs `fresh BP.csv`,
-`fresh SP.csv`, `fresh BC.csv`, and `fresh LR.csv`. The output folder under `model_output/federated_cnn_*/`
-contains `metrics.json`, `predictions.csv`, and `models.json`. Reset both
-boards before rerunning. The board keeps its trained model in RAM.
+Results are saved under `model_output/`, including metrics, predictions, training history and BLE transfer information.
 
-[Board setup](exercises/01-setup.md) · [Recording guide](exercises/02-collect-data.md) · [Two-board plan](exercises/03-model-plan.md)
+## 5. Evaluation
 
-The [PC training notebook](notebooks/exercise_recognition.ipynb) is an optional baseline. 
+Initial FedAvg increased four-class test accuracy from approximately 25% to 30.4%. Prototype sharing produced the following results:
 
-Inspired by Arduino’s [GestureToEmoji tutorial](https://github.com/arduino/ArduinoTensorFlowLiteTutorials/tree/master/GestureToEmoji).
+| Model | Board A accuracy | Board A macro-F1 | Board B accuracy | Board B macro-F1 |
+| --- | ---: | ---: | ---: | ---: |
+| Local prototype | 49.4% | 0.344 | 50.6% | 0.361 |
+| Shared prototype | 87.3% | 0.873 | 87.3% | 0.873 |
+
+The CNN parameter table contains 12,240 bytes, while the prototype table contains 528 bytes. These are parameter sizes, not total BLE traffic.
+
+## 6. Live recognition
+
+After training and sharing, select A or B in the live menu to start prediction. Each board collects 119 IMU samples, extracts features and predicts the exercise directly on the device. The result is displayed through serial communication.
+
+Press Ctrl+C to stop live prediction or q to quit the menu. Trained parameters are stored in RAM and are lost when the board resets.
+
+[Video demonstration](https://drive.google.com/file/d/1DSl5difEnavbD--YHX4q3QGtH5WaI4Wz/view?usp=drive_link)
+
+## Limitations
+
+Training and test windows may come from the same recording session. Independent recordings are needed to better evaluate generalization.
+
+## Team
+
+Yingnan Cui, Yini Wu, Jinxiao Wan, Mohsin Ahmad
