@@ -20,7 +20,7 @@ Install Python, Git and Arduino IDE.
 ```powershell
 git clone https://github.com/jinxiao-wan/TinyML-Based-Gym-Exercise-Recognition-and-Knowledge-Sharing-System.git
 cd TinyML-Based-Gym-Exercise-Recognition-and-Knowledge-Sharing-System
-py -m pip install -r requirements.txt pyserial
+py -m pip install -r requirements.txt
 ```
 
 In Arduino IDE, install Arduino Mbed OS Nano Boards, ArduinoBLE and the IMU library for your board. Set `NANO_SENSE_REV2` to match the hardware in sketches that provide this setting.
@@ -42,7 +42,7 @@ Press Enter to start recording. Data are saved in `recordings/`.
 
 The project dataset contains 16 recordings (four participants, four exercises, 60 seconds each). Each sample contains three acceleration and three angular velocity values.
 
-For training, place the original CSV files directly in `recordings/`, preserving names such as `jinxiao BC.csv`.
+The original CSV files are included in `data/data/`. Use `--data data/data` to train on them.
 
 The training scripts create non-overlapping 119 × 6 windows and split them into approximately 50% training, 25% validation and 25% testing.
 
@@ -67,13 +67,13 @@ Upload the corresponding sketch and close Arduino Serial Monitor before running 
 **Softmax:** [OnDeviceLearningCheck.ino](sketches/OnDeviceLearningCheck/OnDeviceLearningCheck.ino)
 
 ```powershell
-py train_on_device.py --port COM7 --epochs 20
+py train_on_device.py --port COM7 --data data/data --epochs 20
 ```
 
 **CNN:** [ExerciseCNN.ino](sketches/ExerciseCNN/ExerciseCNN.ino)
 
 ```powershell
-py train_cnn.py --port COM7 --epochs 20
+py train_cnn.py --port COM7 --data data/data --epochs 20
 ```
 
 Replace COM7 with your board's serial port.
@@ -94,7 +94,7 @@ Upload [ExerciseCNN_HybridLiveMenu.ino](3_Federated%20Knowledge%20Sharing_LIve/E
 
 ```powershell
 $env:PYTHONPATH = (Get-Location).Path
-py "3_Federated Knowledge Sharing_LIve/federate_cnn_hybrid_live_menu.py" --port-a COM3 --port-b COM7 --rounds 2 --local-epochs 2 --live-menu
+py "3_Federated Knowledge Sharing_LIve/federate_cnn_hybrid_live_menu.py" --port-a COM3 --port-b COM7 --data data/data --rounds 2 --local-epochs 2 --live-menu
 ```
 
 Replace the COM ports with your board ports. The script trains both boards, performs direct BLE sharing and evaluates them on the same four-class test set.

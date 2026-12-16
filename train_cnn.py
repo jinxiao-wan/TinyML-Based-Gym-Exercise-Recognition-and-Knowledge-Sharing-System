@@ -10,30 +10,10 @@ from time import sleep
 
 import serial
 
-import send_window
 from send_window import expect_reply, send_rows
 from train_on_device import (
     CLASS_NAMES, PEOPLE, SEED, check_update_count, evaluate, load_windows, parse_values, split_windows,
 )
-
-
-def check_window(port, csv_file, label):
-    send_window.CSV_FILE = csv_file
-    rows = send_window.load_window(0)
-    with serial.Serial(port, 115200, timeout=5, write_timeout=5) as board:
-        sleep(2)
-        board.reset_input_buffer()
-        board.write(b"CNN RESET\n")
-        expect_reply(board, "CNN READY")
-        for update in range(1, 6):
-            send_rows(board, str(label), rows)
-            before = parse_values(board, "Before", 4)
-            after = parse_values(board, "After", 4)
-            check_update_count(board, update)
-            print(f"Update {update}: {before} -> {after}")
-        send_rows(board, "PREDICT", rows)
-        print("Prediction:", parse_values(board, "Prediction", 4))
-        check_update_count(board, 5)
 
 
 def main():
@@ -41,17 +21,12 @@ def main():
     parser.add_argument("--port", required=True, help="Arduino USB port, e.g. COM5")
     parser.add_argument("--data", type=Path, default=Path("recordings"))
     parser.add_argument("--epochs", type=int, default=4)
-    parser.add_argument("--check", type=Path, help="Send one CSV window five times")
-    parser.add_argument("--label", type=int, choices=range(4), default=2)
     parser.add_argument("--train-seed", type=int, default=SEED)
     parser.add_argument("--output", type=Path, default=Path("model_output"))
     evaluation = parser.add_mutually_exclusive_group()
     evaluation.add_argument("--validation-only", action="store_true")
     evaluation.add_argument("--fresh-test", type=Path, help="Folder containing fresh BP.csv, fresh SP.csv, fresh BC.csv, and fresh LR.csv")
     args = parser.parse_args()
-    if args.check is not None:
-        check_window(args.port, args.check, args.label)
-        return
     if args.epochs < 1:
         parser.error("--epochs must be positive.")
 
